@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hotel Management - Bookings</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+  <div class="container">
+    <a class="navbar-brand" href="{{ url_for('index') }}">🏨 Hotel Manager</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link active" href="{{ url_for('index') }}">Bookings</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('dashboard') }}">Dashboard</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<div class="container pb-5">
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      </div>
+    {% endfor %}
+  {% endwith %}
+
+  {% if errors %}
+    <div class="alert alert-danger">
+      <strong>Please fix the following:</strong>
+      <ul class="mb-0">
+        {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="row g-4">
+    <!-- Add / Edit form -->
+    <div class="col-lg-4">
+      <div class="card shadow-sm">
+        <div class="card-header {{ 'bg-warning' if edit_id else 'bg-primary text-white' }}">
+          {% if edit_id %}Edit Booking #{{ edit_id }}{% else %}New Booking{% endif %}
+        </div>
+        <div class="card-body">
+          <form method="post"
+                action="{{ url_for('update', booking_id=edit_id) if edit_id else url_for('add') }}">
+
+            <div class="mb-3">
+              <label class="form-label">Guest Name</label>
+              <input type="text" name="guest_name" class="form-control" required minlength="2" maxlength="59"
+                     value="{{ form.get('guest_name', '') }}">
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Email</label>
+              <input type="email" name="email" class="form-control" required
+                     value="{{ form.get('email', '') }}">
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Phone</label>
+              <input type="tel" name="phone" class="form-control" required
+                     pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile number"
+                     value="{{ form.get('phone', '') }}">
+            </div>
+
+            <div class="row">
+              <div class="col-7 mb-3">
+                <label class="form-label">Room Type</label>
+                <select name="room_type" class="form-select" required>
+                  <option value="">Select...</option>
+                  {% for r, price in rates.items() %}
+                    <option value="{{ r }}" {% if form.get('room_type') == r %}selected{% endif %}>
+                      {{ r }} (₹{{ '{:,}'.format(price) }}/night)
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-5 mb-3">
+                <label class="form-label">Guests</label>
+                <input type="number" name="guests" class="form-control" min="1" max="6" required
+                       value="{{ form.get('guests', 1) }}">
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="col-6 mb-3">
+                <label class="form-label">Check-in</label>
+                <input type="date" name="check_in" class="form-control" required
+                       {% if not edit_id %}min="{{ today }}"{% endif %}
+                       value="{{ form.get('check_in', '') }}">
+              </div>
+              <div class="col-6 mb-3">
+                <label class="form-label">Check-out</label>
+                <input type="date" name="check_out" class="form-control" required
+                       value="{{ form.get('check_out', '') }}">
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Status</label>
+              <select name="status" class="form-select">
+                {% for s in statuses %}
+                  <option value="{{ s }}" {% if form.get('status', 'Booked') == s %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="form-text mb-3">
+              Total cost is calculated automatically: room rate × number of nights.
+            </div>
+
+            <button type="submit" class="btn {{ 'btn-warning' if edit_id else 'btn-primary' }}">
+              {% if edit_id %}Update Booking{% else %}Add Booking{% endif %}
+            </button>
+            {% if edit_id %}
+              <a href="{{ url_for('index') }}" class="btn btn-secondary">Cancel</a>
+            {% endif %}
+          </form>
+        </div>
+      </div>
+
+      <div class="card shadow-sm mt-3">
+        <div class="card-header">Room Rates (per night)</div>
+        <ul class="list-group list-group-flush">
+          {% for r, price in rates.items() %}
+            <li class="list-group-item d-flex justify-content-between">
+              <span>{{ r }}</span><span>₹{{ '{:,}'.format(price) }}</span>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+
+    <!-- Bookings list -->
+    <div class="col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-header">
+          <form method="get" action="{{ url_for('index') }}" class="row g-2">
+            <div class="col-md-5">
+              <input type="text" name="q" class="form-control" placeholder="Search name, email or phone"
+                     value="{{ q }}">
+            </div>
+            <div class="col-md-3">
+              <select name="room_type" class="form-select">
+                <option value="">All rooms</option>
+                {% for r in rates %}
+                  <option value="{{ r }}" {% if room_filter == r %}selected{% endif %}>{{ r }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-2">
+              <select name="status" class="form-select">
+                <option value="">All status</option>
+                {% for s in statuses %}
+                  <option value="{{ s }}" {% if status_filter == s %}selected{% endif %}>{{ s }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-2 d-grid">
+              <button class="btn btn-dark" type="submit">Filter</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>#</th><th>Guest</th><th>Room</th><th>Stay</th><th>Nights</th>
+                <th>Total</th><th>Status</th><th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for b in bookings %}
+              <tr>
+                <td>{{ b.id }}</td>
+                <td>
+                  {{ b.guest_name }}<br>
+                  <small class="text-muted">{{ b.email }}<br>{{ b.phone }}</small>
+                </td>
+                <td>{{ b.room_type }}<br><small class="text-muted">{{ b.guests }} guest(s)</small></td>
+                <td><small>{{ b.check_in }}<br>→ {{ b.check_out }}</small></td>
+                <td>{{ b.days }}</td>
+                <td>₹{{ '{:,.2f}'.format(b.total_cost) }}</td>
+                <td>
+                  {% set colors = {'Booked': 'primary', 'Checked-In': 'success',
+                                   'Checked-Out': 'secondary', 'Cancelled': 'danger'} %}
+                  <span class="badge text-bg-{{ colors.get(b.status, 'light') }}">{{ b.status }}</span>
+                </td>
+                <td class="text-end text-nowrap">
+                  <a class="btn btn-sm btn-outline-warning"
+                     href="{{ url_for('index', edit=b.id, page=page, q=q, room_type=room_filter, status=status_filter) }}">Edit</a>
+                  <form method="post" action="{{ url_for('delete', booking_id=b.id) }}" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="8" class="text-center text-muted py-4">No bookings found.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card-footer d-flex justify-content-between align-items-center">
+          <small class="text-muted">{{ total }} booking(s) · Page {{ page }} of {{ pages }}</small>
+          <nav>
+            <ul class="pagination pagination-sm mb-0">
+              <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                <a class="page-link"
+                   href="{{ url_for('index', page=page-1, q=q, room_type=room_filter, status=status_filter) }}">Prev</a>
+              </li>
+              {% for p in range(1, pages + 1) %}
+                <li class="page-item {% if p == page %}active{% endif %}">
+                  <a class="page-link"
+                     href="{{ url_for('index', page=p, q=q, room_type=room_filter, status=status_filter) }}">{{ p }}</a>
+                </li>
+              {% endfor %}
+              <li class="page-item {% if page >= pages %}disabled{% endif %}">
+                <a class="page-link"
+                   href="{{ url_for('index', page=page+1, q=q, room_type=room_filter, status=status_filter) }}">Next</a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
